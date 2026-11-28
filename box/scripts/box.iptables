@@ -25,7 +25,6 @@ dns_hijack_tcp=${dns_hijack_tcp:-"true"}
 dns_hijack_udp=${dns_hijack_udp:-"true"}
 fake_ip_range=""
 fake_ip6_range=""
-stack="${stack:-gvisor}"
 
 # Android 版本号，例如 7.1.1
 buildVersion=$(getprop ro.build.version.release)
@@ -1902,11 +1901,8 @@ case "${bin_name}" in
     mihomo_enhanced_mode=$(busybox awk '!/^ *#/ && /enhanced-mode: / { print $2;found=1; exit } END{ if(!found) print "fake-ip" }' "${mihomo_config}" 2>/dev/null)
     fake_ip_range=$(busybox awk '!/^ *#/ && /fake-ip-range:/ { print $2; found=1; exit } END { if (!found) print "198.18.0.1/16" }' "${mihomo_config}" 2>/dev/null)
     fake_ip6_range=$(busybox awk '!/^ *#/ && /fake-ip-range6:/ { print $2; found=1; exit } END { if (!found) print "fc00::/18" }' "${mihomo_config}" 2>/dev/null)
-    mihomo_dns_port=$(sed -n '/^dns:/,/^[^ ]/p' "${mihomo_config}" | grep -E '^[^#]*listen:.*:[0-9]+' | grep -Eo '[0-9]+' | tail -n 1)
-    mihomo_dns_port=${mihomo_dns_port:-1053}
     if [[ "${network_mode}" == @(mixed|tun) ]]; then
       tun_device=$(busybox awk '!/^ *#/ && /device: / { print $2;found=1; exit } END{ if(!found) print "meta" }' "${mihomo_config}" 2>/dev/null)
-      stack=$(busybox awk '!/^ *#/ && /stack: / { print $2;found=1; exit } END{ if(!found) print "'"${stack}"'" }' "${mihomo_config}" 2>/dev/null)
     fi
     ;;
   "sing-box")
@@ -1915,8 +1911,6 @@ case "${bin_name}" in
       if [ -z "$tun_device" ]; then
         tun_device="tun0"
       fi
-      _stack=$(busybox grep -oE '"stack": "[^"]*' "${sing_config}" | busybox awk -F'"' '{print $4}' 2>/dev/null | head -n 1)
-      [ -n "${_stack}" ] && stack="${_stack}"
     fi
     fake_ip_range=$(busybox awk -F'"' '/inet4_range/ {print $4}' "${sing_config}")
     fake_ip6_range=$(busybox awk -F'"' '/inet6_range/ {print $4}' "${sing_config}")
@@ -1960,7 +1954,7 @@ box_etc() {
       ;;
   esac
   if [[ "${network_mode}" == @(mixed|tun) ]]; then
-    log Info "TUN 设备: ($tun_device), 协议栈: ${stack}"
+    log Info "TUN 设备: ($tun_device)"
   fi
 }
 

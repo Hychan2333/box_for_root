@@ -1,7 +1,7 @@
 id=box_for_root
 name=Box for Root
-version=1.2.8.1
-versionCode=20261128
+version=1.2.8.2
+versionCode=202611281128
 author=boxproxy,taamarin,Hychan2333
 description=📦 Box for Root - 为Android设备提供透明代理工具箱 🚀 支持clash、sing-box、v2ray、hysteria和xray等多种代理工具
 updateJson=https://github.com/Hychan2333/box_for_root/raw/master/update.json

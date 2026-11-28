@@ -11,6 +11,9 @@
     ],
     "final": "remote"
   },
+  "http_clients": [
+    { "tag": "direct-http", "detour": "direct" }
+  ],
   "inbounds": [],
   "outbounds": [
     { "type": "selector", "tag": "proxy", "outbounds": ["节点1"], "default": "节点1" },
@@ -22,9 +25,10 @@
       "tls": { "enabled": true, "server_name": "example.com", "utls": { "enabled": true, "fingerprint": "chrome" } },
       "domain_resolver": "local"
     },
-    { "type": "direct", "tag": "direct" }
+    { "type": "direct", "tag": "direct", "domain_resolver": "local" }
   ],
   "route": {
+    "default_http_client": "direct-http",
     "auto_detect_interface": true,
     "default_domain_resolver": "local",
     "rules": [

@@ -41,9 +41,11 @@ find-process-mode: always
 external-controller: 0.0.0.0:9090
 external-ui: ./dashboard
 
+
 profile:
   store-selected: true
   store-fake-ip: true
+
 
 sniffer:
   enable: true
@@ -57,16 +59,17 @@ sniffer:
     QUIC:
       ports: [443, 8443]
 
+
 tun:
   enable: true
   device: meta
-  stack: gvisor
   dns-hijack: [any:53, tcp://any:53]
   udp-timeout: 300
   auto-route: true
   auto-redirect: false
   auto-detect-interface: true
   strict-route: false
+
 
 dns:
   enable: true
@@ -84,27 +87,29 @@ dns:
   nameserver:
     - 8.8.8.8
 
+
 proxies:
   - {name: DNS_Hijack, type: dns}
+
 
 proxy-groups:
   - name: 国外代理
     type: select
     include-all: true
     exclude-type: "dns"
-    icon: https://ghfast.top/raw.githubusercontent.com/Koolson/Qure/refs/heads/master/IconSet/Color/Proxy.png
+    icon: https://gh-proxy.org/raw.githubusercontent.com/Koolson/Qure/refs/heads/master/IconSet/Color/Proxy.png
 
   - name: 国内直连
     type: select
     proxies: [DIRECT]
     include-all: true
     exclude-type: "dns"
-    icon: https://ghfast.top/raw.githubusercontent.com/Koolson/Qure/refs/heads/master/IconSet/Color/China.png
+    icon: https://gh-proxy.org/raw.githubusercontent.com/Koolson/Qure/refs/heads/master/IconSet/Color/China.png
 
-  - name: 漏网之鱼
+  - name: 默认策略
     type: select
     proxies: [国外代理,国内直连]
-    icon: https://ghfast.top/raw.githubusercontent.com/Koolson/Qure/refs/heads/master/IconSet/Color/Final.png
+    icon: https://gh-proxy.org/raw.githubusercontent.com/Koolson/Qure/refs/heads/master/IconSet/Color/Final.png
 
 rule-providers:
   Fake-IP-Filter:
@@ -113,51 +118,76 @@ rule-providers:
     format: mrs
     interval: 86400
     path: ./rule_provider/Fake-IP-Filter.mrs
-    url: "https://ghfast.top/github.com/DustinWin/ruleset_geodata/raw/refs/heads/mihomo-ruleset/fakeip-filter.mrs"
+    url: "https://gh-proxy.org/github.com/DustinWin/ruleset_geodata/raw/refs/heads/mihomo-ruleset/fakeip-filter.mrs"
     proxy: DIRECT
+
   proxy_domain:
     type: http
     behavior: domain
-    format: mrs
+    format: text
     interval: 86400
-    path: ./rule_provider/proxy_domain.mrs
-    url: "https://ghfast.top/github.com/DustinWin/ruleset_geodata/raw/refs/heads/mihomo-ruleset/proxy.mrs"
+    path: ./rule_provider/proxy_domain.txt
+    url: "https://rules.xkww3n.cyou/text-plus/proxy.txt"
     proxy: DIRECT
+
   cn_ip:
     type: http
     behavior: ipcidr
-    format: mrs
+    format: text
     interval: 86400
-    path: ./rule_provider/cn_ip.mrs
-    url: "https://ghfast.top/github.com/MetaCubeX/meta-rules-dat/raw/refs/heads/meta/geo/geoip/cn.mrs"
+    path: ./rule_provider/cn_ip.txt
+    url: "https://rules.xkww3n.cyou/text/domestic_ip.txt"
     proxy: DIRECT
+
+  cn_ip6:
+    type: http
+    behavior: ipcidr
+    format: text
+    interval: 86400
+    path: ./rule_provider/cn_ip6.txt
+    url: "https://rules.xkww3n.cyou/text/domestic_ip6.txt"
+    proxy: DIRECT
+
   private_ip:
     type: http
     behavior: ipcidr
-    format: mrs
+    format: text
     interval: 86400
-    path: ./rule_provider/private_ip.mrs
-    url: "https://ghfast.top/github.com/MetaCubeX/meta-rules-dat/raw/refs/heads/meta/geo/geoip/private.mrs"
+    path: ./rule_provider/private_ip.txt
+    url: "https://rules.xkww3n.cyou/text/reserved_cidr.txt"
     proxy: DIRECT
+
+  reject:
+    type: http
+    behavior: domain
+    format: text
+    interval: 86400
+    path: ./rule_provider/reject.txt
+    url: "https://rules.xkww3n.cyou/text-plus/reject.txt"
+    proxy: DIRECT
+
   cn_domain:
     type: http
     behavior: domain
-    format: mrs
+    format: text
     interval: 86400
-    path: ./rule_provider/cn_domain.mrs
-    url: "https://ghfast.top/github.com/MetaCubeX/meta-rules-dat/raw/refs/heads/meta/geo/geosite/cn.mrs"
+    path: ./rule_provider/cn_domain.txt
+    url: "https://rules.xkww3n.cyou/text-plus/domestic.txt"
     proxy: DIRECT
+
   private_domain:
     type: http
     behavior: domain
     format: mrs
     interval: 86400
     path: ./rule_provider/private_domain.mrs
-    url: "https://ghfast.top/github.com/MetaCubeX/meta-rules-dat/raw/refs/heads/meta/geo/geosite/private.mrs"
+    url: "https://gh-proxy.org/github.com/MetaCubeX/meta-rules-dat/raw/refs/heads/meta/geo/geosite/private.mrs"
     proxy: DIRECT
-  
+
+
 rules:
+  - RULE-SET,reject,REJECT
   - DST-PORT,53,DNS_Hijack
   - RULE-SET,proxy_domain,国外代理
-  - OR,((RULE-SET,cn_ip),(RULE-SET,cn_domain),(RULE-SET,private_ip),(RULE-SET,private_domain)),国内直连
-  - MATCH,漏网之鱼
+  - OR,((RULE-SET,cn_ip),(RULE-SET,cn_ip6),(RULE-SET,cn_domain),(RULE-SET,private_ip),(RULE-SET,private_domain)),国内直连
+  - MATCH,默认策略

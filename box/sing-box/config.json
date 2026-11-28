@@ -1,68 +1,71 @@
 {
+  "log": { "level": "info", "timestamp": true },
   "dns": {
     "servers": [
-      {
-        "tag": "google",
-        "type": "tls",
-        "server": "8.8.8.8"
-      },
-      {
-        "tag": "local",
-        "type": "https",
-        "server": "223.5.5.5"
-      }
+      { "type": "udp", "tag": "local",  "server": "223.5.5.5", "detour": "direct" },
+      { "type": "tls", "tag": "remote", "server": "8.8.8.8",   "detour": "proxy"  }
     ],
     "rules": [
-      {
-        "rule_set": "geosite-geolocation-cn",
-        "server": "local"
-      },
-      {
-        "type": "logical",
-        "mode": "and",
-        "rules": [
-          {
-            "rule_set": "geosite-geolocation-!cn",
-            "invert": true
-          },
-          {
-            "rule_set": "geoip-cn"
-          }
-        ],
-        "server": "local"
-      }
-    ]
+      { "domain_suffix": ["lan", "local", "home.arpa", "msftconnecttest.com", "msftncsi.com"], "server": "local" },
+      { "rule_set": ["cn_domain"], "server": "local" }
+    ],
+    "final": "remote"
   },
+  "inbounds": [],
+  "outbounds": [
+    { "type": "selector", "tag": "proxy", "outbounds": ["节点1"], "default": "节点1" },
+    {
+      "type": "vless", "tag": "节点1",
+      "server": "1.2.3.4", "server_port": 443,
+      "uuid": "00000000-0000-0000-0000-000000000000",
+      "flow": "", "packet_encoding": "xudp",
+      "tls": { "enabled": true, "server_name": "example.com", "utls": { "enabled": true, "fingerprint": "chrome" } },
+      "domain_resolver": "local"
+    },
+    { "type": "direct", "tag": "direct" }
+  ],
   "route": {
+    "auto_detect_interface": true,
     "default_domain_resolver": "local",
+    "rules": [
+      { "action": "sniff" },
+      { "protocol": "dns", "action": "hijack-dns" },
+      { "ip_is_private": true, "outbound": "direct" },
+      { "rule_set": ["cn_domain"], "outbound": "direct" },
+      { "rule_set": ["cn_ip", "cn_ip6", "private_ip"], "outbound": "direct" }
+    ],
+    "final": "proxy",
     "rule_set": [
       {
-        "type": "remote",
-        "tag": "geosite-geolocation-cn",
-        "format": "binary",
-        "url": "https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set/geosite-geolocation-cn.srs"
+        "tag": "cn_domain", "type": "remote", "format": "source",
+        "url": "https://rules.xkww3n.cyou/sing-ruleset/domestic.json",
+        "update_interval": "1d"
       },
       {
-        "type": "remote",
-        "tag": "geosite-geolocation-!cn",
-        "format": "binary",
-        "url": "https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set/geosite-geolocation-!cn.srs"
+        "tag": "cn_ip", "type": "remote", "format": "source",
+        "url": "https://rules.xkww3n.cyou/sing-ruleset/domestic_ip.json",
+        "update_interval": "1d"
       },
       {
-        "type": "remote",
-        "tag": "geoip-cn",
-        "format": "binary",
-        "url": "https://raw.githubusercontent.com/SagerNet/sing-geoip/rule-set/geoip-cn.srs"
+        "tag": "cn_ip6", "type": "remote", "format": "source",
+        "url": "https://rules.xkww3n.cyou/sing-ruleset/domestic_ip6.json",
+        "update_interval": "1d"
+      },
+      {
+        "tag": "private_ip", "type": "remote", "format": "source",
+        "url": "https://rules.xkww3n.cyou/sing-ruleset/reserved_cidr.json",
+        "update_interval": "1d"
       }
     ]
   },
   "experimental": {
-    "cache_file": {
-      "enabled": true,
-      "store_rdrc": true
-    },
+    "cache_file": { "enabled": true, "store_dns": true },
     "clash_api": {
-      "default_mode": "Enhanced"
+      "external_controller": "0.0.0.0:9090",
+      "external_ui": "ui",
+      "external_ui_download_url": "https://github.com/Zephyruso/zashboard/releases/latest/download/dist.zip",
+      "default_mode": "rule",
+      "access_control_allow_private_network": true
     }
   }
 }

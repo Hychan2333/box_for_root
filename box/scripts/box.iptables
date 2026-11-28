@@ -1901,6 +1901,8 @@ case "${bin_name}" in
     mihomo_enhanced_mode=$(busybox awk '!/^ *#/ && /enhanced-mode: / { print $2;found=1; exit } END{ if(!found) print "fake-ip" }' "${mihomo_config}" 2>/dev/null)
     fake_ip_range=$(busybox awk '!/^ *#/ && /fake-ip-range:/ { print $2; found=1; exit } END { if (!found) print "198.18.0.1/16" }' "${mihomo_config}" 2>/dev/null)
     fake_ip6_range=$(busybox awk '!/^ *#/ && /fake-ip-range6:/ { print $2; found=1; exit } END { if (!found) print "fc00::/18" }' "${mihomo_config}" 2>/dev/null)
+    mihomo_dns_port=$(sed -n '/^dns:/,/^[^ ]/p' "${mihomo_config}" | grep -E '^[^#]*listen:.*:[0-9]+' | grep -Eo '[0-9]+' | tail -n 1)
+    mihomo_dns_port=${mihomo_dns_port:-1053}
     if [[ "${network_mode}" == @(mixed|tun) ]]; then
       tun_device=$(busybox awk '!/^ *#/ && /device: / { print $2;found=1; exit } END{ if(!found) print "meta" }' "${mihomo_config}" 2>/dev/null)
     fi
@@ -1914,6 +1916,9 @@ case "${bin_name}" in
     fi
     fake_ip_range=$(busybox awk -F'"' '/inet4_range/ {print $4}' "${sing_config}")
     fake_ip6_range=$(busybox awk -F'"' '/inet6_range/ {print $4}' "${sing_config}")
+      if [ "${dns_hijack_mode}" = "redirect" ]; then
+        log Warning "sing-box 没有独立 DNS 监听口，redirect 模式下 DNS 劫持无效，请改用 tproxy 或 tun"
+      fi
     ;;
   "hysteria")
     case "${network_mode}" in

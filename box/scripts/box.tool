@@ -437,6 +437,10 @@ upgeox() {
       geosite_file="${box_dir}/mihomo/GeoSite.dat"
       geosite_url="https://github.com/MetaCubeX/meta-rules-dat/raw/release/geosite.dat"
       ;;
+    sing-box)
+      log Debug "sing-box 已移除 GeoIP/Geosite 支持，跳过 GeoX 更新"
+      return 1
+      ;;
     *)
       geoip_file="${box_dir}/${bin_name}/geoip.dat"
       geoip_url="https://github.com/MetaCubeX/meta-rules-dat/raw/release/geoip-lite.dat"

@@ -2,7 +2,7 @@
   "log": { "level": "info", "timestamp": true },
   "dns": {
     "servers": [
-      { "type": "udp", "tag": "local",  "server": "223.5.5.5", "detour": "direct" },
+      { "type": "udp", "tag": "local",  "server": "223.5.5.5" },
       { "type": "tls", "tag": "remote", "server": "8.8.8.8",   "detour": "proxy"  }
     ],
     "rules": [

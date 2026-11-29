@@ -398,15 +398,13 @@ reload() {
       fi
       ;;
     "sing-box")
-      endpoint="http://${ip_port}/configs?force=true"
-      if ${curl_command} -X PUT -H "Authorization: Bearer ${secret}" "${endpoint}" -d '{"path": "", "payload": ""}' 2>&1; then
-        log Info "${bin_name} 配置重载成功."
-        return 0
-      else
-        log Error "${bin_name} 配置重载失败 !"
-        return 1
+      singbox_subscription_apply || return 1
+      if [ -f "${box_pid}" ]; then
+        kill -0 "$(<"${box_pid}" 2>/dev/null)" && ${scripts_dir}/box.service restart 2>/dev/null
       fi
+      return 0
       ;;
+
     "xray"|"v2fly"|"hysteria")
       if [ -f "${box_pid}" ]; then
         if kill -0 "$(<"${box_pid}" 2>/dev/null)"; then
@@ -651,6 +649,52 @@ EOF
   rm -f "${temp_providers}"
   
   log Debug "proxy-providers 配置构建完成"
+  return 0
+}
+
+# sing-box: 下载订阅并转换为配置 (不重启服务)
+singbox_subscription_apply() {
+  local yq_bin="yq"
+  local target="${sing_config}"
+  local sub_file="${box_run}/sing-box.sub"
+  local conv_rc=1
+
+  if ! command -v yq >/dev/null 2>&1; then
+    if [ ! -x "${box_dir}/bin/yq" ]; then
+      log Debug "未找到 yq，开始从 GitHub 下载"
+      "${scripts_dir}/box.tool" upyq
+    fi
+    yq_bin="${box_dir}/bin/yq"
+  fi
+
+  if [ -z "${subscription_url_singbox}" ]; then
+    log Warning "${bin_name} 订阅链接为空..."
+    return 1
+  fi
+
+  [ -d "${box_run}" ] || mkdir -p "${box_run}"
+  log Debug "正在下载 ${sub_file}"
+  if ! upfile "${sub_file}" "${subscription_url_singbox}" "sing-box"; then
+    log Error "更新订阅失败"
+    return 1
+  fi
+
+  log Info "订阅下载成功, 开始转换为 sing-box 配置"
+  if [ -f "${scripts_dir}/subconv.sh" ]; then
+    sh "${scripts_dir}/subconv.sh" "${sub_file}" "${target}" "${yq_bin}" "${bin_path}"
+    conv_rc=$?
+  else
+    log Warning "subconv.sh 不存在, 按原样覆盖配置"
+    cp -f "${sub_file}" "${target}" && conv_rc=0
+  fi
+  rm -f "${sub_file}"
+
+  if [ "${conv_rc}" -ne 0 ]; then
+    log Error "订阅转换失败, 已保留原配置"
+    return 1
+  fi
+  log Info "${target} 已更新"
+  log Info "更新订阅于 $(date +"%F %R")"
   return 0
 }
 
@@ -1608,6 +1652,15 @@ case "$1" in
       kill -0 "$(<"${box_pid}" 2>/dev/null)" && reload
     fi
     ;;
+  subsync)
+    if [ "${bin_name}" = "sing-box" ]; then
+      singbox_subscription_apply
+      exit $?
+    fi
+    log Error "subsync 仅支持 sing-box"
+    exit 1
+    ;;
+
   upkernel)
     upkernel "$2"
     ;;  
@@ -1645,7 +1698,7 @@ case "$1" in
     ;;
   *)
     log Error "$0 $1 未找到"
-    log Info "用法: $0 {check|memcg|cpuset|blkio|geosub|geox|subs|upkernel [name]|upkernels [name...]|upgeox_all|upxui|upyq|upcurl|upcnip|reload|webroot|bond0|bond1|all}"
+    log Info "用法: $0 {check|memcg|cpuset|blkio|geosub|geox|subs|subsync|upkernel [name]|upkernels [name...]|upgeox_all|upxui|upyq|upcurl|upcnip|reload|webroot|bond0|bond1|all}"
     log Info "upkernel 支持的核心: sing-box, mihomo, mihomo_smart, xray, v2fly, hysteria"
     ;;
 esac

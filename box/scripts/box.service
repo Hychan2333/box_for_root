@@ -661,6 +661,43 @@ sing_validate_and_commit_work_config() {
   fi
 }
 
+# 订阅自动导入: 首次启动/更换订阅链接/开启自动更新时, 启动前同步节点
+singbox_sync_subscription() {
+  local yq_bin="$1"
+  local url_file="${box_dir}/sing-box/.subscription_url"
+  local last_url=""
+  local placeholder_count="0"
+  local rc=0
+
+  [ "${bin_name}" = "sing-box" ] || return 0
+  [ -n "${subscription_url_singbox}" ] || return 0
+  [ -f "${scripts_dir}/subconv.sh" ] || return 0
+
+  [ -f "${url_file}" ] && last_url="$(cat "${url_file}" 2>/dev/null)"
+
+  placeholder_count="$("${yq_bin}" '[.outbounds[]? | select((.server // "") == "1.2.3.4")] | length' "${sing_config}" 2>/dev/null)"
+  [ -n "${placeholder_count}" ] || placeholder_count="0"
+
+  if [ "${last_url}" = "${subscription_url_singbox}" ] && [ "${placeholder_count}" -eq 0 ] && [ "${update_subscription}" != "true" ]; then
+    return 0
+  fi
+
+  log Info "启动前导入订阅: ${bin_name}"
+  if command -v timeout >/dev/null 2>&1; then
+    timeout 90 "${scripts_dir}/box.tool" subsync
+  else
+    "${scripts_dir}/box.tool" subsync
+  fi
+  rc=$?
+  if [ "${rc}" -ne 0 ]; then
+    log Warning "订阅导入失败 (rc=${rc}), 继续使用现有配置"
+    return 0
+  fi
+  printf '%s\n' "${subscription_url_singbox}" > "${url_file}" 2>/dev/null
+  log Info "订阅已导入: ${sing_config}"
+  return 0
+}
+
 prepare_singbox() {
   # 检查配置文件
   if ! [ -f "${sing_config}" ]; then
@@ -690,6 +727,7 @@ prepare_singbox() {
   tun_strict_route="$(tun_auto_flag_value)"
   tun_auto_redirect="$(tun_auto_flag_value)"
   tun_auto_detect_interface="$(tun_auto_flag_value)"
+  singbox_sync_subscription "${yq}"
   sing_prepare_work_config "${yq}"
   if tun_should_manage_core_config; then
     sing_set_route_auto_detect "${yq}" "${tun_auto_detect_interface}"

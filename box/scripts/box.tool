@@ -740,9 +740,25 @@ upsubs() {
       update_file_name="${sing_config}"
       if [ -n "${subscription_url_singbox}" ]; then
         log Info "${bin_name} 每日更新订阅 → $(date)"
-        log Debug "正在下载 ${update_file_name}"
-        if upfile "${update_file_name}" "${subscription_url_singbox}" "sing-box"; then
-          log Info "${update_file_name} 已保存"
+        [ -d "${box_run}" ] || mkdir -p "${box_run}"
+        singbox_sub_file="${box_run}/sing-box.sub"
+        log Debug "正在下载 ${singbox_sub_file}"
+        if upfile "${singbox_sub_file}" "${subscription_url_singbox}" "sing-box"; then
+          log Info "订阅下载成功, 开始转换为 sing-box 配置"
+          singconv_rc=1
+          if [ -f "${scripts_dir}/subconv.sh" ]; then
+            sh "${scripts_dir}/subconv.sh" "${singbox_sub_file}" "${update_file_name}" "${yq}" "${bin_path}"
+            singconv_rc=$?
+          else
+            log Warning "subconv.sh 不存在, 按原样覆盖配置"
+            cp -f "${singbox_sub_file}" "${update_file_name}" && singconv_rc=0
+          fi
+          rm -f "${singbox_sub_file}"
+          if [ "${singconv_rc}" -ne 0 ]; then
+            log Error "订阅转换失败, 已保留原配置"
+            return 1
+          fi
+          log Info "${update_file_name} 已更新"
           log Info "更新订阅于 $(date +"%F %R")"
           if [ -f "${box_pid}" ]; then
             kill -0 "$(<"${box_pid}" 2>/dev/null)" && \

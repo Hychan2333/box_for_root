@@ -33,11 +33,50 @@ mask_url() {
   echo "$u" | sed -E 's#^([a-zA-Z][a-zA-Z0-9+.-]*://)?([^/]+).*$#\1\2/***#'
 }
 
+# 下载直连: 下载期间临时让本进程绕过透明代理, 避免节点不可用时下载失败
+dl_bypass_uid=""
+dl_bypass_gid=""
+dl_bypass_added=""
+
+dl_bypass_apply() {
+  [ "${download_direct:-true}" = "false" ] && return 0
+  local ipt table
+  command -v iptables >/dev/null 2>&1 || return 0
+  [ -n "${dl_bypass_uid}" ] || dl_bypass_uid="$(busybox id -u 2>/dev/null || echo 0)"
+  [ -n "${dl_bypass_gid}" ] || dl_bypass_gid="$(busybox id -g 2>/dev/null || echo 0)"
+  for ipt in iptables ip6tables; do
+    command -v "${ipt}" >/dev/null 2>&1 || continue
+    for table in mangle nat; do
+      ${ipt} -w -t "${table}" -n -L BOX_LOCAL >/dev/null 2>&1 || continue
+      ${ipt} -w -t "${table}" -C BOX_LOCAL -m owner --uid-owner "${dl_bypass_uid}" --gid-owner "${dl_bypass_gid}" -j RETURN >/dev/null 2>&1 && continue
+      ${ipt} -w -t "${table}" -I BOX_LOCAL 1 -m owner --uid-owner "${dl_bypass_uid}" --gid-owner "${dl_bypass_gid}" -j RETURN >/dev/null 2>&1 || continue
+      dl_bypass_added="${dl_bypass_added} ${ipt}:${table}"
+    done
+  done
+  if [ -n "${dl_bypass_added}" ]; then
+    log Debug "下载直连: 临时绕过透明代理 (${dl_bypass_added# })"
+  fi
+  return 0
+}
+
+dl_bypass_release() {
+  local ipt table
+  [ -n "${dl_bypass_added}" ] || return 0
+  for ipt in iptables ip6tables; do
+    command -v "${ipt}" >/dev/null 2>&1 || continue
+    for table in mangle nat; do
+      ${ipt} -w -t "${table}" -D BOX_LOCAL -m owner --uid-owner "${dl_bypass_uid}" --gid-owner "${dl_bypass_gid}" -j RETURN >/dev/null 2>&1 || true
+    done
+  done
+  dl_bypass_added=""
+  return 0
+}
+
 # 启动提示
 divider() {
   [ -n "$box_log" ] && log Info "----------------------------------------" >/dev/null
 }
-trap divider EXIT
+trap 'dl_bypass_release; divider' EXIT
 log Info "执行命令: $0 $@"
 
 # 更新文件
@@ -46,6 +85,8 @@ upfile() {
   local update_url="$2"
   local custom_ua="$3" # 接收自定义 User-Agent
   local current_ua
+  local local_src=""
+  local curl_exit_code http_code
 
   # 如果提供了自定义 UA, 则使用它; 否则使用全局默认值
   if [ -n "${custom_ua}" ]; then
@@ -57,11 +98,35 @@ upfile() {
   local file_bak="${file}.bak"
   [ -f "${file}" ] && mv "${file}" "${file_bak}"
 
+  # 本地文件来源: file://路径 或 绝对路径
+  case "${update_url}" in
+    file://*) local_src="${update_url#file://}" ;;
+    /*) local_src="${update_url}" ;;
+  esac
+
+  if [ -n "${local_src}" ]; then
+    log Info "使用本地文件: ${local_src}"
+    if [ ! -f "${local_src}" ]; then
+      log Error "本地文件不存在: ${local_src}"
+      [ -f "${file_bak}" ] && mv "${file_bak}" "${file}"
+      return 1
+    fi
+    cp -f "${local_src}" "${file}" 2>/dev/null
+    if [ ! -s "${file}" ]; then
+      log Error "更新失败: 本地文件为空"
+      [ -f "${file_bak}" ] && mv "${file_bak}" "${file}"
+      return 1
+    fi
+    log Info "更新成功"
+    rm -f "${file_bak}" 2>/dev/null
+    return 0
+  fi
+
   # 使用 ghproxy
   if [ "${use_ghproxy}" = "true" ] && [[ "${update_url}" == @(https://github.com/*|https://raw.githubusercontent.com/*|https://gist.github.com/*|https://gist.githubusercontent.com/*) ]]; then
     update_url="${url_ghproxy}/${update_url}"
   fi
-  
+
   log_url="${update_url}"
   if [ "${LOG_MASK_URL}" = "mask" ]; then
     log_url="$(mask_url "${update_url}")"
@@ -70,9 +135,13 @@ upfile() {
   log Debug "保存到: ${file}"
   log Debug "使用 User-Agent: ${current_ua}"
 
+  # 默认直连: 下载不经过自身透明代理, 节点不可用也能更新
+  dl_bypass_apply
+
   if which curl >/dev/null; then
     http_code=$(curl -L -s --insecure --http1.1 --compressed --user-agent "${current_ua}" -o "${file}" -w "%{http_code}" "${update_url}")
     curl_exit_code=$?
+    dl_bypass_release
 
     if [ ${curl_exit_code} -ne 0 ]; then
       log Error "使用 curl 下载失败 (退出码: ${curl_exit_code})"
@@ -87,10 +156,12 @@ upfile() {
     fi
   else
     if ! busybox wget --no-check-certificate -q -U "${current_ua}" -O "${file}" "${update_url}"; then
+      dl_bypass_release
       log Error "使用 wget 下载失败"
       [ -f "${file_bak}" ] && mv "${file_bak}" "${file}"
       return 1
     fi
+    dl_bypass_release
   fi
 
   if [ ! -s "${file}" ]; then

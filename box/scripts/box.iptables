@@ -2571,6 +2571,23 @@ log_iptables_results() {
   [ -n "$applied_uids" ] && log Debug "UID 列表: ${applied_uids}"
 }
 
+# 清理 upfile 下载直连遗留的临时旁路规则 (uid/gid 均为 0 的 owner RETURN)
+purge_download_bypass_rules() {
+  local ipt table uid gid
+  uid="$(busybox id -u 2>/dev/null || echo 0)"
+  gid="$(busybox id -g 2>/dev/null || echo 0)"
+  for ipt in iptables ip6tables; do
+    command -v "${ipt}" >/dev/null 2>&1 || continue
+    for table in mangle nat; do
+      ${ipt} -w -t "${table}" -n -L BOX_LOCAL >/dev/null 2>&1 || continue
+      while ${ipt} -w -t "${table}" -C BOX_LOCAL -m owner --uid-owner "${uid}" --gid-owner "${gid}" -j RETURN >/dev/null 2>&1; do
+        ${ipt} -w -t "${table}" -D BOX_LOCAL -m owner --uid-owner "${uid}" --gid-owner "${gid}" -j RETURN >/dev/null 2>&1 || break
+      done
+    done
+  done
+  return 0
+}
+
 runtime_loaded="false"
 if [ "$1" = "disable" ]; then
   if runtime_load >/dev/null 2>&1; then
@@ -2583,6 +2600,7 @@ if [[ "${network_mode}" == @(redirect|mixed|tproxy|enhance) ]]; then
     enable|renew)
       apply_capability_downgrades
       box_etc
+      purge_download_bypass_rules
       prepare_rule_apply
       setup_cn_ipset_if_needed
 
@@ -2688,6 +2706,7 @@ else
     enable|renew)
       apply_capability_downgrades
       box_etc
+      purge_download_bypass_rules
 
       prepare_rule_apply
       setup_cn_ipset_if_needed

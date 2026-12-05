@@ -1,3 +1,13 @@
+#### Changelog 1.2.8.3 - 05-12-2026
+- 下载默认直连，修复订阅下载时 curl(35) 失败
+- 订阅支持本地文件，可填绝对路径或 file://
+- 启动时自动导入订阅，填好链接重启即生效，无需命令
+- 模板改为默认直连，移除占位节点 1.2.3.4，未导入订阅也能上网
+- 导入成功后自动把 route.final 与远程 DNS 的 detour 切到 proxy
+- 新增订阅转换器，Clash/mihomo 订阅与 vless/vmess/ss/trojan/hysteria2 分享链接均可转换
+- 转换或 sing-box 校验失败时保留原配置并留下 .bak 备份
+- README 增加使用注意事项，涵盖订阅、直连与升级覆盖
+
 #### Changelog 1.2.8.2 - 29-11-2026
 - feat(sing-box): convert subscriptions (clash yaml / share links / sing-box config) (dc26ebe)
 - 1.2.8.1 (5e879ce)

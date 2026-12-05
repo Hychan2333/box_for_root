@@ -385,6 +385,8 @@ apply_expr='
     + $nodes
     + $direct
   )
+| .route = ((.route // {}) | .final = "proxy")
+| .dns = ((.dns // {}) | .servers = ((.servers // []) | map(if .tag == "remote" then .detour = "proxy" else . end)))
 '
 
 # 判断是否是分享链接列表(明文或 base64), 命中则把解码结果写进 links.txt

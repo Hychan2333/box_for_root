@@ -666,7 +666,7 @@ singbox_sync_subscription() {
   local yq_bin="$1"
   local url_file="${box_dir}/sing-box/.subscription_url"
   local last_url=""
-  local placeholder_count="0"
+  local proxy_out_count="0"
   local rc=0
 
   [ "${bin_name}" = "sing-box" ] || return 0
@@ -675,10 +675,10 @@ singbox_sync_subscription() {
 
   [ -f "${url_file}" ] && last_url="$(cat "${url_file}" 2>/dev/null)"
 
-  placeholder_count="$("${yq_bin}" '[.outbounds[]? | select((.server // "") == "1.2.3.4")] | length' "${sing_config}" 2>/dev/null)"
-  [ -n "${placeholder_count}" ] || placeholder_count="0"
+  proxy_out_count="$("${yq_bin}" '[.outbounds[]? | select(.tag == "proxy")] | length' "${sing_config}" 2>/dev/null)"
+  [ -n "${proxy_out_count}" ] || proxy_out_count="0"
 
-  if [ "${last_url}" = "${subscription_url_singbox}" ] && [ "${placeholder_count}" -eq 0 ] && [ "${update_subscription}" != "true" ]; then
+  if [ "${last_url}" = "${subscription_url_singbox}" ] && [ "${proxy_out_count}" -ne 0 ] && [ "${update_subscription}" != "true" ]; then
     return 0
   fi
 
